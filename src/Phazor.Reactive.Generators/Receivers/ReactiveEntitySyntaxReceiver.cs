@@ -11,7 +11,7 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace Phazor.Reactive.Generators.Receivers;
 
-public class ReactiveEntitySyntaxReceiver : ISyntaxContextReceiver
+public class ReactiveEntitySyntaxReceiver
 {
     private readonly List<ReactiveEntity> _entities = [];
     private readonly List<ReactiveEvent> _events = [];
@@ -19,24 +19,24 @@ public class ReactiveEntitySyntaxReceiver : ISyntaxContextReceiver
     public IReadOnlyCollection<ReactiveEntity> Entities => _entities;
     public IReadOnlyCollection<ReactiveEvent> Events => _events;
 
-    public void OnVisitSyntaxNode(GeneratorSyntaxContext context)
+    public void OnVisitSyntaxNode(TypeDeclarationSyntax declaration, SemanticModel semanticModel)
     {
-        if (context.Node is InterfaceDeclarationSyntax interfaceSyntax)
+        if (declaration is InterfaceDeclarationSyntax interfaceSyntax)
         {
-            HandleInterfaceDeclaration(interfaceSyntax, context);
+            HandleInterfaceDeclaration(interfaceSyntax, semanticModel);
         }
-        else if (context.Node is TypeDeclarationSyntax typeSyntax)
+        else
         {
-            HandleTypeDeclaration(typeSyntax, context);
+            HandleTypeDeclaration(declaration, semanticModel);
         }
     }
 
-    private void HandleInterfaceDeclaration(InterfaceDeclarationSyntax interfaceSyntax, GeneratorSyntaxContext context)
+    private void HandleInterfaceDeclaration(InterfaceDeclarationSyntax interfaceSyntax, SemanticModel semanticModel)
     {
-        INamedTypeSymbol? reactiveEntityUntypedInterface = context.SemanticModel.Compilation
+        INamedTypeSymbol? reactiveEntityUntypedInterface = semanticModel.Compilation
             .GetTypeByMetadataName(Constants.ReactiveEntityMetadataName);
 
-        ISymbol? interfaceUntyped = context.SemanticModel.GetDeclaredSymbol(interfaceSyntax);
+        ISymbol? interfaceUntyped = semanticModel.GetDeclaredSymbol(interfaceSyntax);
 
         if (reactiveEntityUntypedInterface is null || interfaceUntyped is not INamedTypeSymbol interfaceSymbol)
             return;
@@ -51,17 +51,17 @@ public class ReactiveEntitySyntaxReceiver : ISyntaxContextReceiver
             .GetMembers()
             .OfType<IPropertySymbol>();
 
-        IReactiveProperty[] reactiveProperties = ParseProperties(observableProperties, context).ToArray();
+        IReactiveProperty[] reactiveProperties = ParseProperties(observableProperties, semanticModel).ToArray();
 
         _entities.Add(new ReactiveEntity(interfaceSymbol, identifierType, reactiveProperties));
     }
 
-    private void HandleTypeDeclaration(TypeDeclarationSyntax typeSyntax, GeneratorSyntaxContext context)
+    private void HandleTypeDeclaration(TypeDeclarationSyntax typeSyntax, SemanticModel semanticModel)
     {
-        INamedTypeSymbol? genericReactiveEventInterface = context.SemanticModel.Compilation
+        INamedTypeSymbol? genericReactiveEventInterface = semanticModel.Compilation
             .GetTypeByMetadataName(Constants.ReactiveEventMetadataName);
 
-        ISymbol? typeUntyped = context.SemanticModel.GetDeclaredSymbol(typeSyntax);
+        ISymbol? typeUntyped = semanticModel.GetDeclaredSymbol(typeSyntax);
 
         if (genericReactiveEventInterface is null || typeUntyped is not INamedTypeSymbol eventTypeSymbol)
             return;
@@ -80,12 +80,12 @@ public class ReactiveEntitySyntaxReceiver : ISyntaxContextReceiver
             return;
 
         SyntaxNode handleMethodSyntax = handleMethodSymbol.DeclaringSyntaxReferences.Single().GetSyntax();
-        IOperation? handleMethodOperation = context.SemanticModel.GetOperation(handleMethodSyntax);
+        IOperation? handleMethodOperation = semanticModel.GetOperation(handleMethodSyntax);
 
         if (handleMethodOperation is not IMethodBodyOperation handleMethodBodyOperation)
             return;
 
-        INamedTypeSymbol? handlerBuilderSymbol = context.SemanticModel.Compilation
+        INamedTypeSymbol? handlerBuilderSymbol = semanticModel.Compilation
             .GetTypeByMetadataName(Constants.HandlerBuilderMetadataName);
 
         if (handlerBuilderSymbol is null)
@@ -93,26 +93,26 @@ public class ReactiveEntitySyntaxReceiver : ISyntaxContextReceiver
 
         IEnumerable<IInvocationOperation> effectRoots = EntityEffect.FilterEffectRoots(
             operations: handleMethodBodyOperation.Descendants(),
-            context.SemanticModel.Compilation);
+            semanticModel.Compilation);
 
-        EntityEffect[] effects = GetEffectFromRoots(effectRoots, context).ToArray();
+        EntityEffect[] effects = GetEffectFromRoots(effectRoots, semanticModel).ToArray();
         _events.Add(new ReactiveEvent(eventTypeSymbol, effects));
     }
 
     private IEnumerable<EntityEffect> GetEffectFromRoots(
         IEnumerable<IInvocationOperation> roots,
-        GeneratorSyntaxContext context)
+        SemanticModel semanticModel)
     {
         foreach (IInvocationOperation root in roots)
         {
-            if (TryGetEffectFromRoot(root, context, out EntityEffect? effect))
+            if (TryGetEffectFromRoot(root, semanticModel, out EntityEffect? effect))
                 yield return effect;
         }
     }
 
     private bool TryGetEffectFromRoot(
         IInvocationOperation effectRoot,
-        GeneratorSyntaxContext context,
+        SemanticModel semanticModel,
         [NotNullWhen(true)] out EntityEffect? effect)
     {
         effect = null;
@@ -138,10 +138,10 @@ public class ReactiveEntitySyntaxReceiver : ISyntaxContextReceiver
             return false;
         }
 
-        INamedTypeSymbol? enumerableGenericSymbol = context.SemanticModel.Compilation
+        INamedTypeSymbol? enumerableGenericSymbol = semanticModel.Compilation
             .GetTypeByMetadataName(Constants.EnumerableMetadataName);
 
-        INamedTypeSymbol? observableGenericSymbol = context.SemanticModel.Compilation
+        INamedTypeSymbol? observableGenericSymbol = semanticModel.Compilation
             .GetTypeByMetadataName(Constants.ObservableMetadataName);
 
         if (enumerableGenericSymbol is null || observableGenericSymbol is null)
@@ -160,7 +160,7 @@ public class ReactiveEntitySyntaxReceiver : ISyntaxContextReceiver
             if (propertyValueType.ConstructedFrom.EqualsDefault(enumerableGenericSymbol))
             {
                 TryParseCollectionPropertyEffect(
-                    context.SemanticModel.Compilation,
+                    semanticModel.Compilation,
                     propertySelectorOperation,
                     propertyReferenceOperation,
                     out propertyEffect);
@@ -249,15 +249,15 @@ public class ReactiveEntitySyntaxReceiver : ISyntaxContextReceiver
 
     private IEnumerable<IReactiveProperty> ParseProperties(
         IEnumerable<IPropertySymbol> properties,
-        GeneratorSyntaxContext context)
+        SemanticModel semanticModel)
     {
-        INamedTypeSymbol? observableGenericInterface = context.SemanticModel.Compilation
+        INamedTypeSymbol? observableGenericInterface = semanticModel.Compilation
             .GetTypeByMetadataName(Constants.ObservableMetadataName);
 
-        INamedTypeSymbol? enumerableGenericInterface = context.SemanticModel.Compilation
+        INamedTypeSymbol? enumerableGenericInterface = semanticModel.Compilation
             .GetTypeByMetadataName(Constants.EnumerableMetadataName);
 
-        INamedTypeSymbol? ignoreAttribute = context.SemanticModel.Compilation
+        INamedTypeSymbol? ignoreAttribute = semanticModel.Compilation
             .GetTypeByMetadataName(Constants.PhazorIgnoreAttributeMetadataName);
 
         if (observableGenericInterface is null || enumerableGenericInterface is null || ignoreAttribute is null)

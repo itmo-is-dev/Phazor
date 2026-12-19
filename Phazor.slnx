@@ -1,0 +1,26 @@
+<Solution>
+  <Folder Name="/common/">
+    <File Path=".editorconfig" />
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Packages.props" />
+  </Folder>
+  <Folder Name="/common/workflows/">
+    <File Path=".github/workflows/publish.yml" />
+  </Folder>
+  <Folder Name="/sample/">
+    <Project Path="sample/Phazor.Reactive.Sample/Phazor.Reactive.Sample.csproj" />
+    <Project Path="sample/Phazor.Sample/Phazor.Sample.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/Phazor.Components/Phazor.Components.csproj" />
+    <Project Path="src/Phazor.Extensions/Phazor.Extensions.csproj" />
+  </Folder>
+  <Folder Name="/src/reactive/">
+    <Project Path="src/Phazor.Reactive.Abstractions/Phazor.Reactive.Abstractions.csproj" />
+    <Project Path="src/Phazor.Reactive.Generators/Phazor.Reactive.Generators.csproj" />
+    <Project Path="src/Phazor.Reactive/Phazor.Reactive.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="Phazor.Reactive.Generators.Tests/Phazor.Reactive.Generators.Tests.csproj" />
+  </Folder>
+</Solution>

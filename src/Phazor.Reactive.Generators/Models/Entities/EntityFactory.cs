@@ -22,7 +22,7 @@ public record EntityFactory(ReactiveEntity Entity)
     public string AliasFullyQualifiedName { get; } = $"{Entity.InterfaceType.GetFullyQualifiedName()}Factory";
 
     public ClassDeclarationSyntax ToFactorySyntax(
-        GeneratorExecutionContext context,
+        Compilation compilation,
         IReadOnlyCollection<ReactiveEntityContext> entityContexts)
     {
         GenericNameSyntax baseType = GenericName(Constants.ReactiveFactoryBaseIdentifier)
@@ -33,9 +33,9 @@ public record EntityFactory(ReactiveEntity Entity)
             .AddModifiers(Token(SyntaxKind.InternalKeyword), Token(SyntaxKind.SealedKeyword))
             .AddBaseListTypes(SimpleBaseType(baseType))
             .AddBaseListTypes(SimpleBaseType(IdentifierName(AliasFullyQualifiedName)))
-            .AddMembers(GenerateFields(context, entityContexts).ToArray())
-            .AddMembers(GenerateConstructor(context, entityContexts).ToArray())
-            .AddMembers(GenerateCreateMethod(context));
+            .AddMembers(GenerateFields(compilation, entityContexts).ToArray())
+            .AddMembers(GenerateConstructor(compilation, entityContexts).ToArray())
+            .AddMembers(GenerateCreateMethod(compilation));
     }
 
     public InterfaceDeclarationSyntax ToFactoryAliasSyntax()
@@ -50,10 +50,10 @@ public record EntityFactory(ReactiveEntity Entity)
     }
 
     private IEnumerable<MemberDeclarationSyntax> GenerateFields(
-        GeneratorExecutionContext context,
+        Compilation compilation,
         IReadOnlyCollection<ReactiveEntityContext> entityContexts)
     {
-        INamedTypeSymbol? existingType = context.Compilation.GetTypeByMetadataName(Entity.FullyQualifiedName);
+        INamedTypeSymbol? existingType = compilation.GetTypeByMetadataName(Entity.FullyQualifiedName);
 
         if (existingType is not { Constructors: [{ } constructor, ..] })
             yield break;
@@ -84,10 +84,10 @@ public record EntityFactory(ReactiveEntity Entity)
     }
 
     private IEnumerable<MemberDeclarationSyntax> GenerateConstructor(
-        GeneratorExecutionContext context,
+        Compilation compilation,
         IReadOnlyCollection<ReactiveEntityContext> entityContexts)
     {
-        INamedTypeSymbol? existingType = context.Compilation.GetTypeByMetadataName(Entity.FullyQualifiedName);
+        INamedTypeSymbol? existingType = compilation.GetTypeByMetadataName(Entity.FullyQualifiedName);
 
         if (existingType is not { Constructors: [{ } constructor, ..] })
             yield break;
@@ -135,9 +135,9 @@ public record EntityFactory(ReactiveEntity Entity)
         }
     }
 
-    private MemberDeclarationSyntax GenerateCreateMethod(GeneratorExecutionContext context)
+    private MemberDeclarationSyntax GenerateCreateMethod(Compilation compilation)
     {
-        INamedTypeSymbol? existingType = context.Compilation.GetTypeByMetadataName(Entity.FullyQualifiedName);
+        INamedTypeSymbol? existingType = compilation.GetTypeByMetadataName(Entity.FullyQualifiedName);
 
         ArgumentSyntax[] arguments;
 

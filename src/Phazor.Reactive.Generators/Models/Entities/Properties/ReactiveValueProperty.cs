@@ -12,7 +12,7 @@ public sealed record ReactiveValueProperty(IPropertySymbol Property, INamedTypeS
 
     public BackingField BackingField { get; } = BackingField.Empty();
 
-    public IEnumerable<MemberDeclarationSyntax> ToMemberSyntax(GeneratorExecutionContext context)
+    public IEnumerable<MemberDeclarationSyntax> ToMemberSyntax(Compilation compilation)
     {
         TypeSyntax valueType = Type.ToNameSyntax();
 

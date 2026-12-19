@@ -56,7 +56,14 @@
     {
         if (firstRender && DisableAnimation is false)
         {
-            await Js.InvokeVoidAsync("Phazor.wrapGrid", _id.ToString());
+            try
+            {
+                await Js.InvokeVoidAsync("Phazor.wrapGrid", _id.ToString());
+            }
+            catch (JSDisconnectedException)
+            {
+                // A disconnected renderer can no longer initialize the grid.
+            }
         }
     }
 

@@ -23,7 +23,7 @@ public record ReactiveCollectionProperty(IPropertySymbol Property, INamedTypeSym
     public IPropertySymbol PropertySymbol { get; } = Property;
     public BackingField BackingField { get; } = BackingField.ForReactiveProperty(Property);
 
-    public IEnumerable<MemberDeclarationSyntax> ToMemberSyntax(GeneratorExecutionContext context)
+    public IEnumerable<MemberDeclarationSyntax> ToMemberSyntax(Compilation compilation)
     {
         TypeSyntax elementType = ElementType.ToNameSyntax();
         GenericNameSyntax enumerableType = EnumerableTypeName.AddTypeArgumentListArguments(elementType);
@@ -33,7 +33,7 @@ public record ReactiveCollectionProperty(IPropertySymbol Property, INamedTypeSym
         VariableDeclaratorSyntax fieldDeclarator = VariableDeclarator(BackingField.Name)
             .WithInitializer(fieldInitializer);
 
-        GenericNameSyntax fieldType = GetFieldNameSyntax(context).AddTypeArgumentListArguments(elementType);
+        GenericNameSyntax fieldType = GetFieldNameSyntax(compilation).AddTypeArgumentListArguments(elementType);
         VariableDeclarationSyntax fieldDeclaration = VariableDeclaration(fieldType).AddVariables(fieldDeclarator);
 
         yield return FieldDeclaration(fieldDeclaration)
@@ -49,9 +49,9 @@ public record ReactiveCollectionProperty(IPropertySymbol Property, INamedTypeSym
             .WithSemicolonToken(Token(SyntaxKind.SemicolonToken));
     }
 
-    private GenericNameSyntax GetFieldNameSyntax(GeneratorExecutionContext context)
+    private GenericNameSyntax GetFieldNameSyntax(Compilation compilation)
     {
-        INamedTypeSymbol? entityType = context.Compilation.GetTypeByMetadataName(Constants.ReactiveEntityMetadataName);
+        INamedTypeSymbol? entityType = compilation.GetTypeByMetadataName(Constants.ReactiveEntityMetadataName);
 
         if (entityType is null)
             return FieldTypeName;

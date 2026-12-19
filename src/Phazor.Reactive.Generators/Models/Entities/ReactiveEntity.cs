@@ -22,12 +22,12 @@ public record ReactiveEntity(
     public IReactiveProperty GetProperty(IPropertySymbol property)
         => Properties.Single(x => x.PropertySymbol.EqualsDefault(property));
 
-    public TypeDeclarationSyntax ToSyntax(GeneratorExecutionContext context)
+    public TypeDeclarationSyntax ToSyntax(Compilation compilation)
     {
         MemberDeclarationSyntax[] members = Properties
-            .SelectMany(x => x.ToMemberSyntax(context))
+            .SelectMany(x => x.ToMemberSyntax(compilation))
             .Prepend(GenerateIdentifierProperty())
-            .Concat(GenerateIdentifierConstructor(context))
+            .Concat(GenerateIdentifierConstructor(compilation))
             .Append(GenerateDisposableField())
             .Append(GenerateDisposeMethod())
             .Append(GenerateTypedEqualsMethod())
@@ -62,9 +62,9 @@ public record ReactiveEntity(
     private static string GenerateTypeName(INamedTypeSymbol interfaceName)
         => interfaceName.Name[0] is 'I' ? interfaceName.Name[1..] : $"{interfaceName.Name}Impl";
 
-    private IEnumerable<ConstructorDeclarationSyntax> GenerateIdentifierConstructor(GeneratorExecutionContext context)
+    private IEnumerable<ConstructorDeclarationSyntax> GenerateIdentifierConstructor(Compilation compilation)
     {
-        INamedTypeSymbol? existingType = context.Compilation.GetTypeByMetadataName(FullyQualifiedName);
+        INamedTypeSymbol? existingType = compilation.GetTypeByMetadataName(FullyQualifiedName);
 
         if (existingType is { Constructors: not [] })
             yield break;

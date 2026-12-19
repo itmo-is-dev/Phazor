@@ -31,7 +31,7 @@ public class DebounceTextValueHandler<T> : ITextValueHandler<T>
 
     private async Task SendInputAsync(string input, CancellationToken cancellationToken)
     {
-        await Task.Delay(_delay, default);
+        await Task.Delay(_delay, CancellationToken.None);
 
         if (cancellationToken.IsCancellationRequested)
         {

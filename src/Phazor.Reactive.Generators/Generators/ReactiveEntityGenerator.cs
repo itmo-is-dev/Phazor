@@ -2,7 +2,6 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Phazor.Reactive.Generators.Models;
-using Phazor.Reactive.Generators.Models.Effects;
 using Phazor.Reactive.Generators.Models.Entities;
 using Phazor.Reactive.Generators.Models.Events;
 using Phazor.Reactive.Generators.Receivers;
@@ -11,7 +10,7 @@ using static Microsoft.CodeAnalysis.CSharp.SyntaxFactory;
 namespace Phazor.Reactive.Generators.Generators;
 
 [Generator]
-public class ReactiveEntityGenerator : ISourceGenerator
+public class ReactiveEntityGenerator : IIncrementalGenerator
 {
     private static readonly SyntaxToken NamespaceCommentToken = Token(
         TriviaList(
@@ -20,13 +19,27 @@ public class ReactiveEntityGenerator : ISourceGenerator
         SyntaxKind.NamespaceKeyword,
         TriviaList());
 
-    public void Initialize(GeneratorInitializationContext context)
-        => context.RegisterForSyntaxNotifications(() => new ReactiveEntitySyntaxReceiver());
-
-    public void Execute(GeneratorExecutionContext context)
+    public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        if (context.SyntaxContextReceiver is not ReactiveEntitySyntaxReceiver receiver)
-            return;
+        context.RegisterSourceOutput(context.CompilationProvider, Execute);
+    }
+
+    private static void Execute(SourceProductionContext context, Compilation compilation)
+    {
+        var receiver = new ReactiveEntitySyntaxReceiver();
+
+        foreach (SyntaxTree tree in compilation.SyntaxTrees)
+        {
+            SemanticModel semanticModel = compilation.GetSemanticModel(tree);
+
+            foreach (TypeDeclarationSyntax declaration in tree.GetRoot(context.CancellationToken)
+                         .DescendantNodes()
+                         .OfType<TypeDeclarationSyntax>())
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                receiver.OnVisitSyntaxNode(declaration, semanticModel);
+            }
+        }
 
         ReactiveEntityContext[] entityContexts = receiver.Entities
             .Select(x => new ReactiveEntityContext(x, new EntityFactory(x)))
@@ -37,8 +50,8 @@ public class ReactiveEntityGenerator : ISourceGenerator
             if (context.CancellationToken.IsCancellationRequested)
                 return;
 
-            GenerateEntity(entityContext.Entity, context);
-            GenerateEntityFactory(context, entityContext.Factory, entityContexts);
+            GenerateEntity(entityContext.Entity, context, compilation);
+            GenerateEntityFactory(context, compilation, entityContext.Factory, entityContexts);
             GenerateEntityFactoryAlias(entityContext.Factory, context);
         }
 
@@ -56,16 +69,19 @@ public class ReactiveEntityGenerator : ISourceGenerator
         }
 
         var registration = new RegistrationExtension(
-            context.Compilation.Assembly,
+            compilation.Assembly,
             Factories: receiver.Entities.Select(x => new EntityFactory(x)).ToArray(),
             EventHandlers: handlers);
 
-        GenerateRegistration(registration, context);
+        GenerateRegistration(registration, context, compilation.Assembly.Name);
     }
 
-    private static void GenerateEntity(ReactiveEntity entity, GeneratorExecutionContext context)
+    private static void GenerateEntity(
+        ReactiveEntity entity,
+        SourceProductionContext context,
+        Compilation compilation)
     {
-        TypeDeclarationSyntax typeSyntax = entity.ToSyntax(context);
+        TypeDeclarationSyntax typeSyntax = entity.ToSyntax(compilation);
         string namespaceName = entity.InterfaceType.ContainingNamespace.ToDisplayString();
         IdentifierNameSyntax namespaceIdentifier = IdentifierName(namespaceName);
 
@@ -81,11 +97,12 @@ public class ReactiveEntityGenerator : ISourceGenerator
     }
 
     private static void GenerateEntityFactory(
-        GeneratorExecutionContext context,
+        SourceProductionContext context,
+        Compilation compilation,
         EntityFactory factory,
         IReadOnlyCollection<ReactiveEntityContext> entityContexts)
     {
-        ClassDeclarationSyntax typeSyntax = factory.ToFactorySyntax(context, entityContexts);
+        ClassDeclarationSyntax typeSyntax = factory.ToFactorySyntax(compilation, entityContexts);
 
         IdentifierNameSyntax namespaceIdentifier = IdentifierName(
             factory.Entity.InterfaceType.ContainingNamespace.ToDisplayString());
@@ -101,7 +118,7 @@ public class ReactiveEntityGenerator : ISourceGenerator
         context.AddSource(fileName, text);
     }
 
-    private static void GenerateEntityFactoryAlias(EntityFactory factory, GeneratorExecutionContext context)
+    private static void GenerateEntityFactoryAlias(EntityFactory factory, SourceProductionContext context)
     {
         InterfaceDeclarationSyntax typeSyntax = factory.ToFactoryAliasSyntax();
 
@@ -122,7 +139,7 @@ public class ReactiveEntityGenerator : ISourceGenerator
     private static ReactiveEventHandler? GenerateEventHandler(
         ReactiveEvent evt,
         IEnumerable<ReactiveEntity> entities,
-        GeneratorExecutionContext context)
+        SourceProductionContext context)
     {
         if (evt.Effects.Count is 0)
             return null;
@@ -145,12 +162,15 @@ public class ReactiveEntityGenerator : ISourceGenerator
         return handler;
     }
 
-    private static void GenerateRegistration(RegistrationExtension registration, GeneratorExecutionContext context)
+    private static void GenerateRegistration(
+        RegistrationExtension registration,
+        SourceProductionContext context,
+        string assemblyName)
     {
         if (registration.TryGetSyntax(out ClassDeclarationSyntax? typeSyntax) is false)
             return;
 
-        IdentifierNameSyntax namespaceIdentifier = IdentifierName(context.Compilation.Assembly.Name);
+        IdentifierNameSyntax namespaceIdentifier = IdentifierName(assemblyName);
 
         NamespaceDeclarationSyntax namespaceSyntax = NamespaceDeclaration(namespaceIdentifier)
             .AddMembers(typeSyntax)

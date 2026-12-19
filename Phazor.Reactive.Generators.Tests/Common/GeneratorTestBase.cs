@@ -2,13 +2,12 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Testing;
 using Microsoft.CodeAnalysis.Testing;
-using Microsoft.CodeAnalysis.Testing.Verifiers;
 using System.Reflection;
 
 namespace Phazor.Reactive.Generators.Tests.Common;
 
 public abstract class GeneratorTestBase<TGenerator>
-    where TGenerator : ISourceGenerator, new()
+    where TGenerator : IIncrementalGenerator, new()
 {
     protected GeneratorTestBuilder GeneratorTest => new();
 
@@ -43,9 +42,9 @@ public abstract class GeneratorTestBase<TGenerator>
             return this;
         }
 
-        public CSharpSourceGeneratorTest<TGenerator, XUnitVerifier> Build()
+        public CSharpSourceGeneratorTest<TGenerator, DefaultVerifier> Build()
         {
-            var test = new CSharpSourceGeneratorTest<TGenerator, XUnitVerifier>
+            var test = new CSharpSourceGeneratorTest<TGenerator, DefaultVerifier>
             {
                 ReferenceAssemblies = _referenceAssemblies,
                 SolutionTransforms =
